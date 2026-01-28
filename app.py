@@ -1,140 +1,121 @@
-# =========================
-# SMART PAYMENT DECISION SYSTEM
-# AI + ML + DL + STREAMLIT
-# =========================
-
 import streamlit as st
-import numpy as np
 import pandas as pd
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.preprocessing import StandardScaler
-from sklearn.model_selection import train_test_split
-from tensorflow.keras.models import Model
-from tensorflow.keras.layers import Input, Dense
-import tensorflow as tf
+import numpy as np
+from datetime import datetime
 
-# -------------------------
-# STREAMLIT PAGE CONFIG
-# -------------------------
+# ---------------- PAGE CONFIG ----------------
 st.set_page_config(
     page_title="AI Smart Payment Decision System",
-    layout="centered"
+    layout="wide"
 )
 
+# ---------------- CUSTOM STYLE ----------------
+st.markdown("""
+<style>
+.metric-box {
+    padding: 20px;
+    border-radius: 12px;
+    background: #111827;
+    text-align: center;
+}
+.flag {
+    padding: 6px 12px;
+    border-radius: 20px;
+    display: inline-block;
+    margin: 4px;
+    font-size: 14px;
+}
+</style>
+""", unsafe_allow_html=True)
+
+# ---------------- TITLE ----------------
 st.title("💳 AI-Driven Smart Payment Decision System")
-st.markdown("Industry-grade fraud & risk analysis using **ML + DL**")
+st.caption("Real-time risk analysis & intelligent payment decision engine")
 
-# -------------------------
-# STEP 1: CREATE DUMMY DATA
-# -------------------------
-@st.cache_resource
-def generate_and_train_models():
+# ---------------- SESSION STATE ----------------
+if "history" not in st.session_state:
+    st.session_state.history = []
 
-    np.random.seed(42)
+# ---------------- LAYOUT ----------------
+left, right = st.columns([1.2, 1])
 
-    data = pd.DataFrame({
-        "amount": np.random.randint(100, 50000, 1000),
-        "hour": np.random.randint(0, 24, 1000),
-        "txn_count_24h": np.random.randint(1, 20, 1000),
-        "avg_amount": np.random.randint(100, 20000, 1000),
-        "merchant_risk": np.random.randint(0, 2, 1000),
-        "fraud": np.random.randint(0, 2, 1000)
-    })
+# ================= LEFT PANEL =================
+with left:
+    st.subheader("🧾 New Transaction")
 
-    X = data.drop("fraud", axis=1)
-    y = data["fraud"]
+    amount = st.slider("Transaction Amount (₹)", 100, 100000, 5000)
+    hour = st.slider("Transaction Hour", 0, 23, datetime.now().hour)
+    txn_count = st.number_input("Transactions in last 24 hours", 1, 50, 3)
+    avg_amount = st.number_input("Average Transaction Amount", 100, 50000, 4000)
+    merchant = st.selectbox("Merchant Risk Level", ["Low", "Medium", "High"])
+    user_type = st.selectbox("User Profile", ["Normal User", "High Spending User"])
 
-    scaler = StandardScaler()
-    X_scaled = scaler.fit_transform(X)
+# ================= RISK LOGIC =================
+amount_risk = min(amount / 100000, 1)
+time_risk = 0.7 if hour < 6 or hour > 22 else 0.2
+freq_risk = min(txn_count / 20, 1)
+merchant_risk = {"Low": 0.2, "Medium": 0.5, "High": 0.8}[merchant]
 
-    # -------------------------
-    # ML MODEL (Random Forest)
-    # -------------------------
-    ml_model = RandomForestClassifier(n_estimators=100)
-    ml_model.fit(X_scaled, y)
+if user_type == "High Spending User":
+    amount_risk *= 0.7
 
-    # -------------------------
-    # DL MODEL (Autoencoder)
-    # -------------------------
-    input_dim = X_scaled.shape[1]
-    input_layer = Input(shape=(input_dim,))
-    encoded = Dense(8, activation="relu")(input_layer)
-    decoded = Dense(input_dim, activation="linear")(encoded)
+final_risk = np.mean([amount_risk, time_risk, freq_risk, merchant_risk])
 
-    autoencoder = Model(input_layer, decoded)
-    autoencoder.compile(optimizer="adam", loss="mse")
-    autoencoder.fit(
-        X_scaled, X_scaled,
-        epochs=15,
-        batch_size=32,
-        verbose=0
-    )
+# ================= RIGHT PANEL =================
+with right:
+    st.subheader("📊 Real-Time Risk Monitor")
 
-    return ml_model, autoencoder, scaler
+    st.progress(final_risk)
 
+    st.metric("Final Risk Score", f"{final_risk*100:.1f}%")
 
-ml_model, dl_model, scaler = generate_and_train_models()
+    # -------- FLAGS --------
+    st.markdown("### 🚩 Behavior Flags")
+    flags = []
+    if amount > avg_amount * 2:
+        flags.append("⚠️ High Amount")
+    if hour < 6 or hour > 22:
+        flags.append("🌙 Odd Hour")
+    if txn_count > 10:
+        flags.append("🔁 High Frequency")
+    if merchant == "High":
+        flags.append("🏪 Risky Merchant")
 
-# -------------------------
-# STEP 2: USER INPUT (NEW TRANSACTION)
-# -------------------------
-st.subheader("🧾 Enter New Transaction Details")
-
-amount = st.slider("Transaction Amount (₹)", 100, 100000, 5000)
-hour = st.slider("Transaction Hour", 0, 23, 14)
-txn_count = st.number_input("Transactions in last 24 hours", 1, 50, 3)
-avg_amount = st.number_input("Average Transaction Amount", 100, 50000, 4000)
-merchant_risk = st.selectbox("Merchant Risk Level", ["Low", "High"])
-
-merchant_risk = 1 if merchant_risk == "High" else 0
-
-# -------------------------
-# STEP 3: CHECK TRANSACTION
-# -------------------------
-if st.button("🔍 Check Payment Risk"):
-
-    new_txn = np.array([[amount, hour, txn_count, avg_amount, merchant_risk]])
-    new_txn_scaled = scaler.transform(new_txn)
-
-    # ML Prediction
-    fraud_prob = ml_model.predict_proba(new_txn_scaled)[0][1]
-
-    # DL Anomaly Score
-    reconstruction = dl_model.predict(new_txn_scaled)
-    anomaly_score = np.mean(np.abs(new_txn_scaled - reconstruction))
-
-    # -------------------------
-    # STEP 4: RISK FUSION
-    # -------------------------
-    final_risk = (0.6 * fraud_prob) + (0.4 * anomaly_score)
-
-    st.markdown("---")
-    st.subheader("📊 Risk Analysis Results")
-
-    st.metric("Fraud Probability", f"{fraud_prob*100:.2f}%")
-    st.metric("Anomaly Score", f"{anomaly_score:.4f}")
-    st.metric("Final Risk Score", f"{final_risk*100:.2f}%")
-
-    # -------------------------
-    # STEP 5: DECISION ENGINE
-    # -------------------------
-    st.markdown("---")
-    st.subheader("🧠 System Decision")
-
-    if final_risk < 0.30:
-        st.success("✅ PAYMENT APPROVED")
-        st.write("Low risk transaction. Payment allowed.")
-
-    elif final_risk < 0.70:
-        st.warning("⚠️ PAYMENT ON HOLD")
-        st.write("Medium risk detected. OTP verification required.")
-
+    if flags:
+        for f in flags:
+            st.markdown(f"<span class='flag'>{f}</span>", unsafe_allow_html=True)
     else:
-        st.error("❌ PAYMENT BLOCKED")
-        st.write("High fraud risk. Transaction blocked.")
+        st.success("No abnormal behavior detected")
 
-# -------------------------
-# FOOTER
-# -------------------------
+    # -------- DECISION --------
+    st.markdown("### 🧠 System Decision")
+    if final_risk < 0.3:
+        decision = "APPROVED"
+        st.success("✅ Payment Approved")
+    elif final_risk < 0.7:
+        decision = "VERIFICATION"
+        st.warning("⚠️ OTP Verification Required")
+    else:
+        decision = "BLOCKED"
+        st.error("❌ Payment Blocked")
+
+# ---------------- SAVE TRANSACTION ----------------
+if st.button("💾 Process Transaction"):
+    st.session_state.history.append({
+        "Time": datetime.now().strftime("%H:%M:%S"),
+        "Amount": amount,
+        "Risk %": round(final_risk*100, 1),
+        "Decision": decision
+    })
+    st.toast("Transaction recorded successfully")
+
+# ---------------- HISTORY ----------------
 st.markdown("---")
-st.caption("Final Year Project | AI in Finance | Expo-Ready System")
+st.subheader("📁 Transaction History (Audit Trail)")
+
+if st.session_state.history:
+    df = pd.DataFrame(st.session_state.history)
+    st.dataframe(df, use_container_width=True)
+else:
+    st.info("No transactions recorded yet.")
+
